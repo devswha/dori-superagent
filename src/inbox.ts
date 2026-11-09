@@ -1,8 +1,10 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { DeliveryUncertain, failureDetail } from "./delivery.ts";
 import type { Deps } from "./harness.ts";
 import { Refusal } from "./refusal.ts";
 import { resolveTarget } from "./target.ts";
-import { refText } from "./refs.ts";
+import { refText, sameSession } from "./refs.ts";
 import type { AgentStatus, SessionRef } from "./runtime/types.ts";
 import { migrating } from "./store-journal.ts";
 import type { DeliveryAttempt, QueuedMessage } from "./store-types.ts";
@@ -67,6 +69,7 @@ export async function flushInbox(d: Deps, from: SessionRef): Promise<"delivered"
   const ref = d.store.forwardOf(from) ?? from;
   if (migrating(d.store.root, from) || migrating(d.store.root, ref)) return "queued";
   if (d.store.queued(ref).length === 0 && !d.store.forwardPending(ref)) return "delivered";
+  if (leadQuiet(d, ref)) return "queued";
   const release = d.store.lockInbox(ref, d.now());
   if (!release) return "queued";
   try {
@@ -76,6 +79,15 @@ export async function flushInbox(d: Deps, from: SessionRef): Promise<"delivered"
     release();
   }
 }
+
+/**
+ * The owner is talking with the lead: while `$DORI_HOME/lead-quiet` exists, the lead's messages wait in its inbox until
+ * the lead reads them itself (rm the file to restore live delivery).
+ */
+const leadQuiet = (d: Deps, ref: SessionRef): boolean => {
+  const lead = d.store.roles().lead;
+  return lead !== undefined && sameSession(lead, ref) && existsSync(join(d.store.root, "lead-quiet"));
+};
 
 async function flushLocked(d: Deps, ref: SessionRef): Promise<"delivered" | "queued" | "no-agent" | "held"> {
   // Re-read under the lock: the flush that held it may have delivered these meanwhile.
