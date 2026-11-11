@@ -4,6 +4,8 @@ import { runHook } from "./hooks.ts";
 import { flushInbox, sendOrThrow, tellLead } from "./inbox.ts";
 import { Refusal } from "./refusal.ts";
 import { refText } from "./refs.ts";
+import { remoteReportPath } from "./remote-lanes.ts";
+import { pullRemote } from "./remote-sync.ts";
 import type { Lane } from "./store-types.ts";
 
 export const NUDGE_MINUTES = [10, 20, 40] as const;
@@ -55,7 +57,10 @@ export async function dutyTick(d: Deps): Promise<DutyEvent[]> {
   for (const listed of d.store.lanes()) {
     if (!watched(listed)) continue;
     try {
+      // A remote lane reports through a file on its own PC: applied first, so a READY there is never read as a lost lane.
+      if (listed.remote) events.push(...(await pullRemote(d, listed)));
       const { status: st } = await d.runtimes.for(listed.sessionRef).probe(listed.sessionRef);
+      if (st === "gone" && listed.remote) events.push(...(await pullRemote(d, d.store.lane(listed.key) ?? listed)));
       // Re-read right before deciding and saving: a report, a READY or a migration may have landed during the probe.
       const lane = d.store.lane(listed.key);
       if (lane === undefined || !watched(lane) || lane.sessionRef.id !== listed.sessionRef.id) continue;
@@ -110,12 +115,13 @@ export async function dutyTick(d: Deps): Promise<DutyEvent[]> {
       lane.log.push({ at: now, kind: "nudge", text: `idle ${Math.floor(idleMin)} min` });
       d.store.saveLane(lane);
       if (lane.nudges < NUDGE_MINUTES.length) {
-        await sendOrThrow(
-          d,
-          lane.key,
-          prompt("nudge.md", { key: lane.key, minutes: String(Math.floor(idleMin)), dori: d.doriCmd }),
-          "duty",
-        );
+        const vars = {
+          key: lane.key,
+          minutes: String(Math.floor(idleMin)),
+          dori: d.doriCmd,
+          reports: remoteReportPath(lane.key),
+        };
+        await sendOrThrow(d, lane.key, prompt(lane.remote ? "nudge-remote.md" : "nudge.md", vars), "duty");
         events.push({ lane: lane.key, action: `nudge-${lane.nudges}` });
       } else {
         await tellLead(

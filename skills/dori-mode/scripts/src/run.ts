@@ -110,6 +110,9 @@ export const runtimesFor = (
     herdr: () => new HerdrRuntime(exec, env["DORI_HERDR_SESSION"], { env, sleep: clock.sleep }),
     hc: () => new HcRuntime(exec, { env, sleep: clock.sleep }),
     "omo-host": () => new OmoHostRuntime(exec, { env }),
+    ovis: () => {
+      throw new Error("the dori-mode skill does not reach lanes on other PCs; use dori itself");
+    },
   };
   return new ChosenRuntimes(
     () => runtimeChoice(config, env),

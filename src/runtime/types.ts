@@ -1,7 +1,12 @@
 /** Runtimes whose sessions are terminals: the only ones that may host the lead, duty or loops (`runtime`). */
 export type TerminalKind = "herdr" | "hc";
-/** `omo-host`: an agent session inside omo's shared engine host (one process per machine); only lanes open there. */
-export type RuntimeKind = TerminalKind | "omo-host";
+/**
+ * `omo-host`: an agent session inside omo's shared engine host (one process per machine); only lanes open there.
+ * `ovis`: another PC's panes, reached through an Ovis (`dori start --machine`); nothing opens there on this PC.
+ */
+export type RuntimeKind = TerminalKind | "omo-host" | "ovis";
+/** The runtimes new sessions on this PC can open on. */
+export type LocalKind = Exclude<RuntimeKind, "ovis">;
 /**
  * Runtimes whose sessions are agents, not shells: `create` opens the agent (with `CreateSpec.model`), `start` sends its
  * first prompt instead of typing a shell command, and a session carries no env (the lane's env rides in its commands).
@@ -55,6 +60,8 @@ export type CreateSpec = {
   readonly near?: SessionRef;
   /** The agent's model, for runtimes in AGENT_SESSION_KINDS; a terminal runtime gets it in the start command instead. */
   readonly model?: string;
+  /** ovis only: the PC of `$DORI_HOME/machines.json` the session opens on; `cwd` is a path there ("" = its default). */
+  readonly machine?: string;
 };
 export type DeliverWhen = "idle" | "working" | "any";
 /** `when`: the status the text may be typed under (hc: --if idle / --if working / none for "any"; "any" still never types into an `unknown` or `shell` session). `force`: type into a blocked agent (hc --force; herdr: no-op). */
@@ -102,7 +109,14 @@ const BARE_HERDR = /^w[0-9A-Za-z]+:p[0-9A-Za-z]+$/;
 const HC_ADDRESS = /^t[0-9a-z]+$/;
 /** An omo-host session is named by its durable session id (a UUID), never by the host's per-epoch `rpc-N` handle. */
 const DURABLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const ID_SHAPES: Readonly<Record<RuntimeKind, RegExp>> = { herdr: BARE_HERDR, hc: HC_ADDRESS, "omo-host": DURABLE_ID };
+/** A pane on another PC, reached through an Ovis: `<machine>@<pane id>` (`old-desktop@w3KP:p1`). */
+const OVIS_PANE = /^[a-z][a-z0-9-]{0,40}@[A-Za-z0-9:_.-]+$/;
+const ID_SHAPES: Readonly<Record<RuntimeKind, RegExp>> = {
+  herdr: BARE_HERDR,
+  hc: HC_ADDRESS,
+  "omo-host": DURABLE_ID,
+  ovis: OVIS_PANE,
+};
 const KINDS = Object.keys(ID_SHAPES) as RuntimeKind[];
 
 /** "herdr:w1:p3", "hc:t7", "omo-host:<uuid>", bare "w1:p3" (herdr). A bare "t7" is NOT a ref (it is a legal lane key); undefined otherwise. */

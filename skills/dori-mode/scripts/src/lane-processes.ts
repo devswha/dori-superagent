@@ -24,6 +24,7 @@ const notOwnedHere = async (run: Runner, ref: SessionRef, root: number): Promise
   // An omo-host session runs inside the shared engine host: no process there belongs to this lane alone.
   if (ref.runtime === "omo-host")
     return "an omo-host session shares the engine host's processes; none is the lane's own";
+  if (ref.runtime === "ovis") return "an ovis session runs on another PC; none of its processes is on this host";
   const marker = `${SESSION_VAR[ref.runtime]}=${ref.id}`;
   return env.out.split(/\s+/).includes(marker)
     ? undefined

@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import type { RuntimeKind, TerminalKind } from "../../../../src/runtime/types.ts";
+import type { LocalKind as RuntimeKind, TerminalKind } from "../../../../src/runtime/types.ts";
 import type { SupervisionOptions } from "./supervision-observe.ts";
 import type { CommitIdentity } from "./verify-pr-check.ts";
 

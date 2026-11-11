@@ -171,7 +171,7 @@ A lane's own `dori` calls find it by `PI_SESSION_ID` (inside a host session, ahe
 
 ## Limits
 
-- No remote sessions. hc can run terminals on other machines (`--on`), and Dori does not use it: every session is on the local core, and `dori` ignores terminals mirrored from other machines.
+- No remote sessions on hc. hc can run terminals on other machines (`--on`), and Dori does not use it: every hc session is on the local core, and `dori` ignores terminals mirrored from other machines. A lane on another PC uses the `ovis` runtime instead (`dori start --machine`, [remote-lanes.md](remote-lanes.md)).
 - No window layout on hc. The lead, duty and the loops are separate terminals; open them with `hc attach <t>`.
 - hc on Windows is untested here.
 

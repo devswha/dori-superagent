@@ -6,15 +6,16 @@ import { settled, tellLead, type SendResult } from "./inbox.ts";
 import { Refusal } from "./refusal.ts";
 import { runHook } from "./hooks.ts";
 import { refText } from "./refs.ts";
+import { openRemote } from "./remote-lanes.ts";
 import { groupId } from "./runtime/group.ts";
-import { openSession } from "./runtime/types.ts";
+import { openSession, type SessionRef } from "./runtime/types.ts";
 import { KEY_RE, reservedKey, type Lane } from "./store-types.ts";
 
 export async function startLane(
   d: Deps,
   key: string,
   briefFile: string,
-  opts: { cwd?: string; group?: string } = {},
+  opts: { cwd?: string; group?: string; machine?: string } = {},
 ): Promise<Lane> {
   if (!KEY_RE.test(key)) throw new Refusal(`lane key must match ${KEY_RE}`);
   const reserved = reservedKey(key);
@@ -22,6 +23,7 @@ export async function startLane(
   const existing = d.store.lane(key);
   if (existing && existing.status !== "done" && existing.status !== "lost")
     throw new Refusal(`lane ${key} is already open in ${refText(existing.sessionRef)}`);
+  if (opts.machine !== undefined) return startRemote(d, key, briefFile, opts.machine, opts.cwd);
   const cwd = resolve(opts.cwd ?? process.cwd());
   // Checked before anything is written or opened: a missing brief was a raw ENOENT, and a missing cwd went on to the runtime.
   if (!existsSync(briefFile)) throw new Refusal(`no brief file ${briefFile}`);
@@ -45,6 +47,30 @@ export async function startLane(
     `${d.agentCmd} ${shq(kickoff)}`,
   );
 
+  return recordStart(d, key, ref, briefPath, cwd, briefFile);
+}
+
+/** A lane on another PC, through its Ovis: `cwd` is a path there (that PC's default when absent). */
+async function startRemote(
+  d: Deps,
+  key: string,
+  briefFile: string,
+  machine: string,
+  cwd: string | undefined,
+): Promise<Lane> {
+  const ref = await openRemote(d, key, briefFile, machine, cwd);
+  return recordStart(d, key, ref, d.store.briefPath(key), cwd ?? "~", briefFile, { machine, applied: 0 });
+}
+
+async function recordStart(
+  d: Deps,
+  key: string,
+  ref: SessionRef,
+  briefPath: string,
+  cwd: string,
+  briefFile: string,
+  remote?: Lane["remote"],
+): Promise<Lane> {
   const now = d.now();
   const lane: Lane = {
     key,
@@ -57,6 +83,7 @@ export async function startLane(
     createdAt: now,
     lastActivityAt: now,
     nudges: 0,
+    ...(remote ? { remote } : {}),
     log: [{ at: now, kind: "start", text: briefFile }],
   };
   d.store.saveLane(lane);
