@@ -23,6 +23,8 @@ export type Lane = {
   lastActivityAt: number;
   nudges: number;
   final?: { text: string; evidence: string[]; at: number };
+  /** A lane on another PC (`dori start --machine`): that PC, and how many entries of its report file were applied. */
+  remote?: { machine: string; applied: number };
   log: { at: number; kind: "start" | "report" | "ready" | "nudge" | "done" | "lost"; text: string }[];
 };
 

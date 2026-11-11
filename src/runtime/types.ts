@@ -1,4 +1,6 @@
-export type RuntimeKind = "herdr" | "hc";
+export type RuntimeKind = "herdr" | "hc" | "ovis";
+/** The runtimes new sessions on this PC can open on. `ovis` only reaches another PC's panes (`dori start --machine`). */
+export type LocalKind = Exclude<RuntimeKind, "ovis">;
 /** One session as its runtime addresses it. `group`: the herdr workspace id or the hc dori.group label. `container`: the herdr tab id (absent on hc). */
 export type SessionRef = {
   readonly runtime: RuntimeKind;
@@ -43,6 +45,8 @@ export type CreateSpec = {
   readonly container: "workspace-root" | "tab" | "split-below";
   readonly group?: string;
   readonly near?: SessionRef;
+  /** ovis only: the PC of `$DORI_HOME/machines.json` the session opens on; `cwd` is a path there ("" = its default). */
+  readonly machine?: string;
 };
 export type DeliverWhen = "idle" | "working" | "any";
 /** `when`: the status the text may be typed under (hc: --if idle / --if working / none for "any"; "any" still never types into an `unknown` or `shell` session). `force`: type into a blocked agent (hc --force; herdr: no-op). */
@@ -88,7 +92,9 @@ const BARE_HERDR = /^w[0-9A-Za-z]+:p[0-9A-Za-z]+$/;
  * `t1b`, `t2h`). Another machine's `<machine>/<address>` is not a ref: the id names the session's inbox file.
  */
 const HC_ADDRESS = /^t[0-9a-z]+$/;
-const ID_SHAPES: Readonly<Record<RuntimeKind, RegExp>> = { herdr: BARE_HERDR, hc: HC_ADDRESS };
+/** A pane on another PC, reached through an Ovis: `<machine>@<pane id>` (`old-desktop@w3KP:p1`). */
+const OVIS_PANE = /^[a-z][a-z0-9-]{0,40}@[A-Za-z0-9:_.-]+$/;
+const ID_SHAPES: Readonly<Record<RuntimeKind, RegExp>> = { herdr: BARE_HERDR, hc: HC_ADDRESS, ovis: OVIS_PANE };
 const KINDS = Object.keys(ID_SHAPES) as RuntimeKind[];
 
 /** "herdr:w1:p3", "hc:t7", bare "w1:p3" (herdr). A bare "t7" is NOT a ref (it is a legal lane key); undefined otherwise. */

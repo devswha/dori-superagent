@@ -11,10 +11,10 @@ const isRole = (target: string): target is Role => (ROLES_ALL as readonly string
  * pane id (`w1:p3`). A lane named `t7` is that lane; the hc terminal t7 is `hc:t7`.
  */
 export function resolveTarget(d: Deps, target: string): SessionRef {
-  if (target.startsWith("herdr:") || target.startsWith("hc:")) {
+  if (target.startsWith("herdr:") || target.startsWith("hc:") || target.startsWith("ovis:")) {
     const ref = parseRef(target);
     if (ref) return ref;
-    throw new Refusal(`${target} is not a session ref (herdr:w1:p3 or hc:t7)`);
+    throw new Refusal(`${target} is not a session ref (herdr:w1:p3, hc:t7 or ovis:<machine>@<pane>)`);
   }
   if (isRole(target)) {
     const ref = d.store.roles()[target];

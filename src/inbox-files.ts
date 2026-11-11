@@ -5,22 +5,24 @@ import type { SessionRef } from "./runtime/types.ts";
 import type { QueuedMessage } from "./store-types.ts";
 
 // Inbox files: one JSONL queue per session. A herdr pane keeps the name it had before runtimes existed (`w1_p3.jsonl`),
-// so queues written by an older binary drain; every other runtime is prefixed (`hc--t7.jsonl`). A `.forward` file beside
+// so queues written by an older binary drain; every other runtime is prefixed (`hc--t7.jsonl`, `ovis--old-desktop%40w3%3Ap1.jsonl`,
+// the id URI-encoded). A `.forward` file beside
 // an inbox (`w1_p3.jsonl.forward`, holding a ref) says that session moved: new messages go to the ref's inbox, and
 // entries an older writer still appends to the old file are merged into it by the next flush.
 
-const HC_PREFIX = "hc--";
+const PREFIXED = /^(hc|ovis)--(.+)$/;
 const SUFFIX = ".jsonl";
 
 export function inboxFile(root: string, ref: SessionRef): string {
-  const name = ref.runtime === "herdr" ? ref.id.replaceAll(":", "_") : `${HC_PREFIX}${ref.id}`;
+  const name = ref.runtime === "herdr" ? ref.id.replaceAll(":", "_") : `${ref.runtime}--${encodeURIComponent(ref.id)}`;
   return join(root, "inbox", `${name}${SUFFIX}`);
 }
 
 function refOfFile(name: string): SessionRef {
   const stem = name.slice(0, -SUFFIX.length);
-  return stem.startsWith(HC_PREFIX)
-    ? { runtime: "hc", id: stem.slice(HC_PREFIX.length) }
+  const m = PREFIXED.exec(stem);
+  return m
+    ? { runtime: m[1] as "hc" | "ovis", id: decodeURIComponent(m[2]!) }
     : { runtime: "herdr", id: stem.replaceAll("_", ":") };
 }
 

@@ -1,6 +1,6 @@
 import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import type { RuntimeKind } from "./types.ts";
+import type { LocalKind as RuntimeKind } from "./types.ts";
 
 export type RuntimeSource = "env" | "config" | "detect:HC_TERMINAL_ID" | "detect:HERDR_PANE_ID" | "detect:path";
 export type RuntimeChoice = { readonly kind: RuntimeKind; readonly source: RuntimeSource };
