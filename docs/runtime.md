@@ -134,6 +134,20 @@ Each session ends with one line:
 
 The two loops are plain processes with no inbox and no agent, so they skip steps 2, 3, 5 and 6. The duty loop's old session closes before the new one opens, since the lock allows one per home. The hourly loop's new session opens first, and its own lock keeps the two from running the same hour.
 
+## Where hc sessions show in Herdr and Ovis
+
+Herdr clients place an hc terminal by its labels: herdr-app's `herdr.space=<id>` and `herdr.tab=<id>` (an id the app does not know yet becomes a new space or tab); a terminal without `herdr.space` shows only among the "other terminals". Ovis names a space by `ovis.workspace`, a tab by `ovis.tab`, and nests a workspace under a repository in its sidebar when its `ovis.worktree` label claims a linked checkout of that repository.
+
+When the lead's hc terminal carries `herdr.space`, every session Dori opens on hc (`dori start`, `dori up`, `dori migrate --to hc`) gets a place:
+
+- Agents (lanes, duty, the lead `dori up` opens): a workspace of their own, `herdr.space` and `herdr.tab` new `ovis-<uuid>` ids, `ovis.workspace=<name>`, and when the lead has `ovis.worktree`, one for this session: the lead's `repo_key`, `repo_name` and `repo_root`, `checkout_path` = the session's folder, `is_linked_worktree: true`, and `git_id` (device:inode:birth time of its git folder, as Ovis writes it) only when that folder is the top of a real linked checkout of that repository.
+- Helpers (the duty loop and the hourly loop): one shared `ovis.workspace=dori-tools` space per repository (an existing one is reused), a tab each, `ovis.tab=<role>`, `checkout_path` = `$DORI_HOME`.
+- New terminals also get `herdr.seen=0`, as herdr-app's labels.md asks of a terminal a client starts.
+
+`dori up` takes the lead's labels from the terminal it runs in. A lead without `herdr.space` changes nothing, the `dori.*` labels are the same either way, and `"place": false` in `$DORI_HOME/config.json` turns it off. Lanes on another PC (`--machine`) are not placed.
+
+`dori place` gives the running local hc sessions (duty, the two loops, open lanes) that have no `herdr.space` the labels a new one would get, printing `PLACED`, `SKIP <name> <ref> already placed` or `GONE` per session, so it is safe to run again; it never relabels the lead, and prints `PLACE_NONE` (exit 1) when the lead has no place. Ovis's "remove worktree" refuses a row whose folder is not a real checkout, so a claimed one cannot be deleted from the sidebar.
+
 ## Hooks and prompts
 
 `$DORI_HOME/config.json` can also hold `hooks`, argv templates that run without a shell:
