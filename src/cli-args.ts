@@ -30,6 +30,7 @@ export const USAGE = `dori - a proactive multi-session harness on herdr or hc + 
   dori migrate [--to hc|herdr] (--lane K | --role lead|duty|duty-loop|hourly-loop | --all) [--dry-run]
                [--wait-minutes N] [--resume]  hand sessions over to another runtime; MIGRATED, SKIP, DEFERRED,
                                               or MIGRATE_ROLLBACK (exit 3) per session
+  dori place                                  hc: give running duty, loops and lanes their Ovis workspace (see docs/runtime.md)
   dori status
 
 --text may be omitted to read the message from stdin.

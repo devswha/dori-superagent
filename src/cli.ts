@@ -12,6 +12,7 @@ import { send, type SendResult } from "./inbox.ts";
 import { dropQueued, inboxList, releaseHeld, sendToShell } from "./inbox-held.ts";
 import { Refusal } from "./refusal.ts";
 import { runMigrate } from "./migrate.ts";
+import { placeRunning } from "./place.ts";
 import { refText } from "./refs.ts";
 import { ConfigError as RuntimeConfigError, RuntimeChoiceError } from "./runtime/select.ts";
 import { parseRef } from "./runtime/types.ts";
@@ -33,6 +34,7 @@ const COMMANDS = new Set([
   "loop",
   "backlog",
   "migrate",
+  "place",
 ]);
 
 /** Prints the line for a delivery that did not land now and returns the exit code: HELD 3, everything else 0. */
@@ -152,6 +154,8 @@ export async function main(argv: readonly string[], d: Deps = defaultDeps()): Pr
       return 0;
     case "migrate":
       return runMigrate(d, a);
+    case "place":
+      return placeRunning(d);
     case "status":
       status(d);
       return 0;

@@ -50,6 +50,8 @@ export type SessionRole = "lead" | "duty" | "duty-loop" | "hourly-loop" | "lane"
  * becomes the ref's group); "tab" = `tab create` in `group` (no --workspace when group is absent); "split-below" = `pane split`
  * below `near`. hc ignores the container kind: one labelled terminal running the user's shell with `env` set.
  */
+/** hc only: a terminal's labels and launch folder (`hc get`). */
+export type Labelled = { readonly labels: Readonly<Record<string, string>>; readonly cwd?: string };
 export type CreateSpec = {
   readonly name: string;
   readonly cwd: string;
@@ -62,6 +64,8 @@ export type CreateSpec = {
   readonly model?: string;
   /** ovis only: the PC of `$DORI_HOME/machines.json` the session opens on; `cwd` is a path there ("" = its default). */
   readonly machine?: string;
+  /** hc only: labels set beside the `dori.*` ones (where Herdr clients show it; never Dori's identity). */
+  readonly labels?: Readonly<Record<string, string>>;
 };
 export type DeliverWhen = "idle" | "working" | "any";
 /** `when`: the status the text may be typed under (hc: --if idle / --if working / none for "any"; "any" still never types into an `unknown` or `shell` session). `force`: type into a blocked agent (hc --force; herdr: no-op). */
@@ -98,6 +102,12 @@ export interface SessionRuntime {
   keys(ref: SessionRef, keys: readonly Key[]): Promise<void>;
   /** herdr: "session" = `pane close <id>`; "container" = `tab close <ref.container>` (pane close when the ref has no container). hc: kill then rm for both. Default "session". */
   close(ref: SessionRef, scope?: CloseScope): Promise<void>;
+  /** hc only: a local session's labels and folder; undefined when it is gone or another machine's. */
+  inspect?(ref: SessionRef): Promise<Labelled | undefined>;
+  /** hc only: sets labels on a running session; false when it is gone. */
+  label?(ref: SessionRef, labels: Readonly<Record<string, string>>): Promise<boolean>;
+  /** hc only: this core's live sessions labelled `key=value`. */
+  labelled?(key: string, value: string): Promise<readonly SessionRef[]>;
 }
 
 /** Id shape of a bare ref: only a herdr pane `w<ws>:p<pane>` may appear without its prefix. */

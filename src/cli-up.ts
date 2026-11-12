@@ -2,9 +2,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { shq } from "./delivery.ts";
 import { promptsDir, type Deps } from "./harness.ts";
+import { placed } from "./place.ts";
 import { refText } from "./refs.ts";
 import { groupId } from "./runtime/group.ts";
-import { openSession, type SessionRef } from "./runtime/types.ts";
+import { type CreateSpec, openSession, type SessionRef } from "./runtime/types.ts";
 import { RuntimeChoiceError } from "./runtime/select.ts";
 
 function renderPrompt(d: Deps, name: string): string {
@@ -19,16 +20,25 @@ function renderPrompt(d: Deps, name: string): string {
 /**
  * Opens lead, duty, the duty loop and the hourly loop on the selected runtime and registers all four roles. herdr: the
  * lead is a new workspace's root pane, duty a tab in it, the loops splits below duty. hc: four terminals labelled with
- * this home's group.
+ * this home's group, placed in Ovis after the caller's own terminal when it has a place (src/place.ts).
  */
 export async function up(d: Deps, cwd: string): Promise<void> {
   const rt = d.runtimes.default;
+  const self = d.runtimes.selfAny(process.env);
+  const place = (spec: CreateSpec) => placed(d, rt, spec, self);
   const env = { DORI_HOME: d.store.root };
   const agent = (name: string) => `${d.agentCmd} --append-system-prompt ${shq(renderPrompt(d, name))}`;
   // herdr ignores the group of a workspace-root session and reports the new workspace as the lead ref's group.
   const lead = await openSession(
     rt,
-    { name: "dori", role: "lead", container: "workspace-root", cwd, env: {}, group: groupId(d.store.root) },
+    await place({
+      name: "dori",
+      role: "lead",
+      container: "workspace-root",
+      cwd,
+      env: {},
+      group: groupId(d.store.root),
+    }),
     agent("lead.md"),
   );
   d.store.setRole("lead", lead);
@@ -36,20 +46,28 @@ export async function up(d: Deps, cwd: string): Promise<void> {
   const inGroup = group === undefined ? {} : { group };
   const duty = await openSession(
     rt,
-    { name: "duty", role: "duty", container: "tab", cwd, env, ...inGroup },
+    await place({ name: "duty", role: "duty", container: "tab", cwd, env, ...inGroup }),
     agent("duty.md"),
   );
   d.store.setRole("duty", duty);
   const loop = await openSession(
     rt,
-    { name: "duty-loop", role: "duty-loop", container: "split-below", near: duty, cwd, env, ...inGroup },
+    await place({ name: "duty-loop", role: "duty-loop", container: "split-below", near: duty, cwd, env, ...inGroup }),
     `${d.doriCmd} duty --interval 60`,
   );
   d.store.setRole("duty-loop", loop);
   const hourlyEnv = rt.kind === "herdr" && group !== undefined ? { ...env, HERDR_WORKSPACE_ID: group } : env;
   const hourly = await openSession(
     rt,
-    { name: "hourly-loop", role: "hourly-loop", container: "split-below", near: loop, cwd, env: hourlyEnv, ...inGroup },
+    await place({
+      name: "hourly-loop",
+      role: "hourly-loop",
+      container: "split-below",
+      near: loop,
+      cwd,
+      env: hourlyEnv,
+      ...inGroup,
+    }),
     `${d.doriCmd} loop`,
   );
   d.store.setRole("hourly-loop", hourly);

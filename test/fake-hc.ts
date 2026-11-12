@@ -117,6 +117,14 @@ export class FakeHc {
         return ok({ address: id, ...t });
       case "rm":
         return this.rm(id, t);
+      case "label":
+        for (const kv of args.slice(2)) {
+          const at = kv.indexOf("=");
+          const value = kv.slice(at + 1);
+          if (value === "") delete t.labels[kv.slice(0, at)];
+          else t.labels[kv.slice(0, at)] = value;
+        }
+        return ok({ address: id, labels: t.labels });
       default:
         return fail("usage", `unknown verb ${verb ?? ""}`);
     }

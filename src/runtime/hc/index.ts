@@ -7,6 +7,7 @@ import type {
   DeliverOptions,
   DeliverOutcome,
   Key,
+  Labelled,
   Probe,
   ReadOptions,
   SessionInfo,
@@ -15,6 +16,7 @@ import type {
   SubmitResult,
 } from "../types.ts";
 import { deliver, keys, read, typeIntoShell } from "./deliver.ts";
+import { inspect, labelled, setLabels } from "./place.ts";
 import { probe } from "./probe.ts";
 import { close, create, list, selfRef, start } from "./sessions.ts";
 
@@ -93,5 +95,17 @@ export class HcRuntime implements SessionRuntime {
   /** Kill then remove; hc has no container, so the scope does not change anything. */
   close(ref: SessionRef, _scope?: CloseScope): Promise<void> {
     return close(this.exec, ref.id, this.sleep, this.log);
+  }
+
+  inspect(ref: SessionRef): Promise<Labelled | undefined> {
+    return inspect(this.exec, ref.id);
+  }
+
+  label(ref: SessionRef, labels: Readonly<Record<string, string>>): Promise<boolean> {
+    return setLabels(this.exec, ref.id, labels);
+  }
+
+  labelled(key: string, value: string): Promise<readonly SessionRef[]> {
+    return labelled(this.exec, key, value);
   }
 }

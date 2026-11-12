@@ -1,6 +1,7 @@
 import type { Deps } from "./harness.ts";
 import { POLL_MS, type MigrateOpts, type Subject } from "./migrate-capture.ts";
 import { drainForward, moveBack, moveInbox } from "./migrate-inbox.ts";
+import { placed } from "./place.ts";
 import { refText } from "./refs.ts";
 import { groupId } from "./runtime/group.ts";
 import { formatRef, openSession, type RuntimeKind, type SessionRef, type SessionRuntime } from "./runtime/types.ts";
@@ -18,7 +19,8 @@ const targetGroup = async (d: Deps, rt: SessionRuntime, cwd: string): Promise<st
 /** Step (4): opens the replacement on the target; the journal records it before anything else moves. */
 async function open(d: Deps, s: Subject, j: MigrateJournal, command: string): Promise<MigrateJournal> {
   const rt = runtimeOf(d, j.to);
-  const newRef = await openSession(rt, s.spec(await targetGroup(d, rt, s.cwd)), command);
+  const spec = await placed(d, rt, s.spec(await targetGroup(d, rt, s.cwd)));
+  const newRef = await openSession(rt, spec, command);
   const next: MigrateJournal = { ...j, phase: "opened", newRef };
   writeJournal(d.store.root, next);
   return next;
@@ -84,7 +86,8 @@ export async function swapLoop(d: Deps, role: Role, j: MigrateJournal, cwd: stri
     if (closeFirst) await closeQuietly(d, j.from);
     const rt = runtimeOf(d, j.to);
     const group = await targetGroup(d, rt, cwd);
-    const spec = { name: role, role, container: "tab", cwd, env: { DORI_HOME: d.store.root }, group } as const;
+    const env = { DORI_HOME: d.store.root };
+    const spec = await placed(d, rt, { name: role, role, container: "tab", cwd, env, group });
     j = { ...j, phase: "opened", newRef: await openSession(rt, spec, command) };
     writeJournal(d.store.root, j);
   }
