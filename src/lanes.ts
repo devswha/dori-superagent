@@ -6,6 +6,7 @@ import { settled, tellLead, type SendResult } from "./inbox.ts";
 import { Refusal } from "./refusal.ts";
 import { runHook } from "./hooks.ts";
 import { refText } from "./refs.ts";
+import { placed } from "./place.ts";
 import { openRemote } from "./remote-lanes.ts";
 import { groupId } from "./runtime/group.ts";
 import { openSession, type SessionRef } from "./runtime/types.ts";
@@ -40,7 +41,14 @@ export async function startLane(
   const kickoff = `Read your brief at ${briefPath} and execute it. Your lane key is ${key}.`;
   const ref = await openSession(
     rt,
-    { name: key, role: "lane", container: "tab", cwd, env: { DORI_LANE: key, DORI_HOME: d.store.root }, group },
+    await placed(d, rt, {
+      name: key,
+      role: "lane",
+      container: "tab",
+      cwd,
+      env: { DORI_LANE: key, DORI_HOME: d.store.root },
+      group,
+    }),
     `${d.agentCmd} ${shq(kickoff)}`,
   );
 

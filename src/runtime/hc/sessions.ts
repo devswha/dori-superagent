@@ -23,13 +23,15 @@ export function slugName(name: string): string | undefined {
   return slug;
 }
 
-const rows = (result: Record<string, unknown>): Record<string, unknown>[] =>
+export const rows = (result: Record<string, unknown>): Record<string, unknown>[] =>
   Array.isArray(result["terminals"])
     ? result["terminals"].filter((t): t is Record<string, unknown> => typeof t === "object" && t !== null)
     : [];
-const str = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
+export const str = (value: unknown): string | undefined =>
+  typeof value === "string" && value !== "" ? value : undefined;
 // Addresses with a machine prefix (`machine/t7`) are another core's terminals, mirrored into this core's list.
-const isLocal = (address: string | undefined): address is string => address !== undefined && !address.includes("/");
+export const isLocal = (address: string | undefined): address is string =>
+  address !== undefined && !address.includes("/");
 
 async function liveNames(exec: Exec): Promise<Set<string>> {
   const names = new Set<string>();
@@ -40,7 +42,10 @@ async function liveNames(exec: Exec): Promise<Set<string>> {
   return names;
 }
 
-/** The `hc run` argv for a spec: labels for grouping, the env through the `env` utility (one argv element per K=V). */
+/**
+ * The `hc run` argv for a spec: labels for grouping, then the spec's own labels, the env through the `env` utility (one
+ * argv element per K=V).
+ */
 export function createArgv(spec: CreateSpec, shell: string, name: string | undefined): string[] {
   for (const key of Object.keys(spec.env))
     if (!ENV_KEY.test(key)) throw new Error(`env key ${JSON.stringify(key)} is not a shell variable name`);
@@ -49,6 +54,7 @@ export function createArgv(spec: CreateSpec, shell: string, name: string | undef
     `dori.role=${spec.role}`,
     `dori.name=${spec.name}`,
     ...(spec.role === "lane" ? [`dori.lane=${spec.name}`] : []),
+    ...Object.entries(spec.labels ?? {}).map(([k, v]) => `${k}=${v}`),
   ];
   return [
     "run",
