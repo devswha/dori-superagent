@@ -11,6 +11,10 @@ import { openRemote } from "./remote-lanes.ts";
 import { groupId } from "./runtime/group.ts";
 import { openSession, type SessionRef } from "./runtime/types.ts";
 import { KEY_RE, reservedKey, type Lane } from "./store-types.ts";
+import { fapReportUp } from "./runtime/fap/lanes.ts";
+
+/** A lane Ovis opened through FAP reports to its lead there (`DORI_RUNTIME=fap`, set by `dori fap start`). */
+const throughFap = () => process.env["DORI_RUNTIME"] === "fap";
 
 export async function startLane(
   d: Deps,
@@ -111,6 +115,7 @@ export async function report(
   text: string,
   status?: "working" | "waiting",
 ): Promise<SendResult | undefined> {
+  if (throughFap()) return void (await fapReportUp(`[REPORT ${key}${status === "waiting" ? " WAITING" : ""}] ${text}`));
   const lane = openLane(d, key);
   const now = d.now();
   lane.log.push({ at: now, kind: "report", text });
@@ -130,6 +135,8 @@ export async function ready(
 ): Promise<SendResult | undefined> {
   if (evidence.length === 0) throw new Refusal("READY needs at least one --evidence link (a PR, a receipt, a file)");
   if (!text.trim()) throw new Refusal("READY needs the final answer text");
+  if (throughFap())
+    return void (await fapReportUp(`[READY ${key}] ${text}\nevidence: ${evidence.join(" ")}`, `ready-${key}`));
   const lane = openLane(d, key);
   const now = d.now();
   lane.status = "ready";
