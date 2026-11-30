@@ -4,16 +4,23 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 /**
- * Ovis's agent protocol (FAP, `fap/1`) as Dori calls it: one JSON line out, one back, on the Ovis hub's private socket.
- * A lane Ovis opened carries its run's token (OVIS_AGENT_SOCKET, OVIS_AGENT_TOKEN_FILE); the lead, an omo in an hc pane,
- * calls with no token and Ovis proves its pane from the socket's peer (`principal: "pane"`).
+ * FAP (the Sisyphus Labs spec, as Ovis serves it: docs/fap.md there) as Dori calls it: one JSON line out, one back, on
+ * the Ovis hub's private socket, with the spec's call names (`thread_create`, `thread_send`, ...) and envelope
+ * (`{kind: "ok", ...}` or `{kind: "error", error}`), Ovis's own facts under `ovis`. A lane Ovis opened carries its run's
+ * token (OVIS_AGENT_SOCKET, OVIS_AGENT_TOKEN_FILE); the lead, in an hc pane, calls with no token and Ovis proves its pane
+ * from the socket's peer (`principal: "pane"`).
  */
 export type FapReply = Record<string, unknown> & {
   readonly kind?: string;
-  readonly error?: { code: string; message: string };
+  readonly error?: { code: string; message: string; details?: { ovis_code?: string } };
 };
 
-const CONTRACT = "fap/1";
+/** Why a call was refused, as Ovis's own code (`not_owner`, `busy`, ...) where it gave one; null on success. */
+export const refusedWhy = (r: FapReply): string | null =>
+  r.kind === "error" ? `${r.error?.details?.ovis_code ?? r.error?.code}: ${r.error?.message}` : null;
+
+const CONTRACT = "fap";
+const UNANSWERED: FapReply = { kind: "error", error: { code: "device_unavailable", message: "Ovis did not answer." } };
 let next = 1;
 
 /** The hub socket and who calls: the run's token when this process has one, else this hc pane. */
@@ -52,7 +59,7 @@ function lines(request: object, onLine: (line: FapReply) => boolean, signal?: Ab
     });
     s.on("close", () => done());
     s.on("error", () => {
-      onLine({ kind: "refusal", error: { code: "unavailable", message: "Ovis did not answer." } });
+      onLine(UNANSWERED);
       done();
     });
   });
@@ -60,7 +67,7 @@ function lines(request: object, onLine: (line: FapReply) => boolean, signal?: Ab
 
 /** One call; a refusal comes back as the reply, never thrown, so the caller decides per code. */
 export async function fap(verb: string, args: object): Promise<FapReply> {
-  let reply: FapReply = { kind: "refusal", error: { code: "unavailable", message: "Ovis did not answer." } };
+  let reply: FapReply = UNANSWERED;
   await lines({ verb, args }, (line) => {
     reply = line;
     return false;
@@ -68,7 +75,7 @@ export async function fap(verb: string, args: object): Promise<FapReply> {
   return reply;
 }
 
-/** The events stream of this caller's own children: `missed` first, then facts (no text) as they come. */
+/** The events stream of this caller's own children: each line's `kind` is the event (`report`, `turn_ended`, `missed`, ...). */
 export const fapEvents = (args: object, onLine: (line: FapReply) => void, signal: AbortSignal): Promise<void> =>
   lines(
     { verb: "events", args },

@@ -12,7 +12,10 @@ import {
   fapStart,
   fapState,
   fapWatch,
+  type Delivery,
 } from "./runtime/fap/lanes.ts";
+
+const DELIVERIES: readonly Delivery[] = ["auto", "follow_up", "steer"];
 
 /**
  * `dori fap <start|claim|send|reports|watch|model|interrupt|state|close>`: lanes through Ovis's agent protocol (spike,
@@ -31,9 +34,15 @@ export async function runFap(d: Deps, a: Args, sub: string | undefined): Promise
     case "claim":
       print(await fapClaimAll(home));
       return 0;
-    case "send":
-      print(await fapSend(home, need(key, "lane key"), await textOf(a), one(a, "key")));
+    case "send": {
+      const delivery = one(a, "delivery");
+      if (delivery && !DELIVERIES.includes(delivery as Delivery))
+        throw new Refusal(`--delivery is one of ${DELIVERIES.join(", ")}`);
+      print(
+        await fapSend(home, need(key, "lane key"), await textOf(a), one(a, "key"), delivery as Delivery | undefined),
+      );
       return 0;
+    }
     case "reports":
       print(await fapReports(home, need(key, "lane key")));
       return 0;

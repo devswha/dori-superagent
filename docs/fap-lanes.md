@@ -2,7 +2,9 @@
 
 A spike, not the default runtime: Dori opens its lanes as FAP children of the lead, through the Ovis
 server on this PC. It needs Ovis with **Lead agents** on (Settings > Agents, under "Let agents call
-other agents"; Ovis branch `release/fap-dori`, FAP design section 11).
+other agents"; Ovis main since #5069, FAP design section 11). It speaks the Sisyphus Labs FAP names Ovis
+serves since #5075 (`thread_create`, `thread_send`, `thread_read`, `thread_interrupt`, `thread_close`,
+`thread_set_model`, `thread_set_reasoning`, `ovis_report`, `ovis_claim`, `events`).
 
 | Dori today (hc) | Through FAP (`dori fap ...`) |
 |---|---|
@@ -14,8 +16,9 @@ other agents"; Ovis branch `release/fap-dori`, FAP design section 11).
 | no stop | `fap interrupt <key>`: only while its turn runs, never on a dialog |
 | `hc kill` + `hc rm` | `fap close <key>`, audited |
 
-What stays Dori's: the HELD/QUEUED inbox (FAP answers `busy`, never queues), wake-ups, lead-quiet,
-loops. `fap watch` hands each lane's `turn_ended` to the caller: the moment to flush a held inbox
+What stays Dori's: wake-ups, lead-quiet, loops. Since #5101 Ovis queues a message sent to a working
+lane (`delivery: auto`, the receipt says `follow_up`, at most eight per lane); `fap send --delivery`
+picks another. `fap watch` hands each lane's `turn_ended` to the caller: the moment to flush a held inbox
 instead of polling.
 
 Demo (2026-11-30, private hc 0.1.18 and a private Ovis, OmO 5.1.86 on Claude Haiku):
