@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Glob } from "bun";
 import type { Deps } from "./harness.ts";
+import { FOOTER_MARK } from "./migrate-brief.ts";
 import { Refusal } from "./refusal.ts";
 import type { Lane } from "./store-types.ts";
 
@@ -42,11 +43,19 @@ const mentioned = (text: string, patterns: readonly string[]): string[] => {
   return patterns.filter((p) => paths.some((path) => matches(p, path)));
 };
 
-type OpenPr = { number: number; title: string; headRefName: string; files: { nodes: { path: string }[] } };
+/** A lane's own brief: its copied brief without the standing rules and lane rules `dori start` added. */
+const ownBrief = (text: string): string =>
+  text.slice(0, Math.min(...[HEADING, FOOTER_MARK].map((m) => text.indexOf(m)).filter((i) => i >= 0), text.length));
+
+type Page<T> = { nodes: T[]; pageInfo: { hasNextPage: boolean } };
+type OpenPr = { number: number; title: string; headRefName: string; files: Page<{ path: string }> };
 
 const QUERY = `query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
-    pullRequests(states: OPEN, first: 100) { nodes { number title headRefName files(first: 100) { nodes { path } } } }
+    pullRequests(states: OPEN, first: 100) {
+      pageInfo { hasNextPage }
+      nodes { number title headRefName files(first: 100) { pageInfo { hasNextPage } nodes { path } } }
+    }
   }
 }`;
 
@@ -56,7 +65,7 @@ async function githubRepo(d: Deps, cwd: string): Promise<string | undefined> {
   return /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(r.stdout.trim())?.[1];
 }
 
-async function openPrs(d: Deps, repo: string): Promise<OpenPr[] | string> {
+async function openPrs(d: Deps, repo: string): Promise<Page<OpenPr> | string> {
   const [owner, name] = repo.split("/") as [string, string];
   const r = await d.exec("gh", [
     "api",
@@ -69,15 +78,24 @@ async function openPrs(d: Deps, repo: string): Promise<OpenPr[] | string> {
     `name=${name}`,
   ]);
   if (r.code !== 0) return (r.stderr || r.stdout).trim() || `gh exited ${r.code}`;
-  return JSON.parse(r.stdout).data.repository.pullRequests.nodes;
+  let prs: Page<OpenPr> | undefined;
+  try {
+    prs = JSON.parse(r.stdout)?.data?.repository?.pullRequests;
+  } catch (e) {
+    return `unreadable answer from gh: ${(e as Error).message}`;
+  }
+  return Array.isArray(prs?.nodes) ? prs : `unexpected answer from gh: ${r.stdout.trim().slice(0, 120)}`;
 }
 
-/** The open lane that owns a PR: its key is in the PR's branch, or it linked the PR (`.../pull/<n>`) in a report. */
-const ownerOf = (pr: OpenPr, lanes: readonly Lane[]): Lane | undefined => {
-  const link = new RegExp(`/pull/${pr.number}\\b`);
+/**
+ * The open lane that owns a PR: its key is a whole segment of the PR's branch (`feat/<key>`), or it linked the PR
+ * (`<repo>/pull/<n>`) in a report or its evidence.
+ */
+const ownerOf = (pr: OpenPr, repo: string, lanes: readonly Lane[]): Lane | undefined => {
+  const link = new RegExp(`${repo.replaceAll(".", "\\.")}/pull/${pr.number}\\b`);
   return lanes.find(
     (l) =>
-      pr.headRefName.includes(l.key) ||
+      pr.headRefName.split("/").includes(l.key) ||
       link.test([...l.log.map((e) => e.text), ...(l.final?.evidence ?? [])].join("\n")),
   );
 };
@@ -87,12 +105,13 @@ const readOr = (file: string): string => (existsSync(file) ? readFileSync(file, 
 /**
  * The check `dori start` runs before it opens a lane. The paths are `--area` plus every hot file the brief names; when
  * there are any, the open PRs of the `cwd` checkout's GitHub repo touching them and the working or waiting lanes whose
- * brief names them are overlaps. Returns the lines to print; throws a Refusal listing the overlaps unless `force`.
+ * brief names them are overlaps. A `remote` lane's cwd is a path on another PC, so only lanes are checked for it.
+ * Returns the lines to print; throws a Refusal listing the overlaps unless `force`.
  */
 export async function guardStart(
   d: Deps,
   brief: string,
-  opts: { area?: string; cwd: string; force: boolean },
+  opts: { area?: string; cwd: string; remote: boolean; force: boolean },
 ): Promise<string[]> {
   const lines: string[] = [];
   if (opts.area === undefined)
@@ -111,19 +130,26 @@ export async function guardStart(
   const open = d.store.lanes().filter((l) => l.status !== "done" && l.status !== "lost");
   const overlaps: string[] = [];
   const named = new Set<string>();
-  const repo = await githubRepo(d, opts.cwd);
-  const prs = repo === undefined ? `${opts.cwd} has no GitHub origin` : await openPrs(d, repo);
+  const repo = opts.remote ? undefined : await githubRepo(d, opts.cwd);
+  const prs = opts.remote
+    ? "a --machine lane's --cwd is a path on that PC"
+    : repo === undefined
+      ? `${opts.cwd} has no GitHub origin`
+      : await openPrs(d, repo);
   if (typeof prs === "string") lines.push(`NOTE: open PRs not checked: ${prs}`);
-  else
-    for (const pr of prs) {
+  else {
+    const cut = prs.pageInfo.hasNextPage || prs.nodes.some((pr) => pr.files.pageInfo.hasNextPage);
+    if (cut) lines.push("NOTE: open PRs checked only in part: over 100 open PRs, or a PR with over 100 files");
+    for (const pr of prs.nodes) {
       if (!pr.files.nodes.some((f) => patterns.some((p) => matches(p, f.path)))) continue;
-      const lane = ownerOf(pr, open);
+      const lane = ownerOf(pr, repo!, open);
       if (lane) named.add(lane.key);
       overlaps.push(`OVERLAP: #${pr.number} ${pr.title} (lane ${lane?.key ?? "none"})`);
     }
+  }
   for (const l of open) {
     if (named.has(l.key) || (l.status !== "working" && l.status !== "waiting")) continue;
-    const hits = mentioned(readOr(l.brief), patterns);
+    const hits = mentioned(ownBrief(readOr(l.brief)), patterns);
     if (hits.length > 0) overlaps.push(`OVERLAP: lane ${l.key} (brief names ${hits.join(", ")})`);
   }
   const checked = `checked ${patterns.join(", ")}${repo ? ` against ${repo}` : ""}`;

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { runBacklog, runDuty, runLoop } from "./cli-loops.ts";
 import { status, up } from "./cli-up.ts";
-import { done, ready, report, startLane } from "./lanes.ts";
+import { checkNewKey, done, ready, report, startLane } from "./lanes.ts";
 import { mergeGate, review } from "./gate.ts";
 import { need, one, parse, textOf, USAGE } from "./cli-args.ts";
 import { defaultDeps, ROLES, type Deps } from "./harness.ts";
@@ -80,9 +80,11 @@ export async function main(argv: readonly string[], d: Deps = defaultDeps()): Pr
       const key = need(x, "lane key");
       const brief = need(one(a, "brief"), "--brief");
       const area = one(a, "area");
+      checkNewKey(d, key);
       const guard = await guardStart(d, readFileSync(brief, "utf8"), {
         ...(area !== undefined ? { area } : {}),
         cwd: resolve(cwd ?? process.cwd()),
+        remote: machine !== undefined,
         force: one(a, "force") === "true",
       });
       for (const line of guard) console.log(line);
