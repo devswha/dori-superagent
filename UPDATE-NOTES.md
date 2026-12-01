@@ -140,6 +140,9 @@ dori start <key> --brief FILE --cwd ~/workspace/ovis --area 'src/lib/settings.ts
   separate work.
 - Without `--area` it prints `NOTE: --area ... is recommended`, and still checks the hot files the brief names.
 - When GitHub can't be reached (or `--cwd` has no GitHub origin) it prints `NOTE: open PRs not checked: <why>` and
-  goes on with the lane check.
+  goes on with the lane check. A `--machine` lane checks lanes only (its `--cwd` is a path on that PC). Over 100 open
+  PRs, or a PR with over 100 files, prints `NOTE: open PRs checked only in part`.
+- A lane's brief is read without the rules start added to it, so a snippet naming a hot file never makes every lane
+  overlap.
 - "Names a path" is plain text matching, so a brief that only mentions a hot file ("follow DESIGN.md") counts too:
   that is what `--force` is for.
