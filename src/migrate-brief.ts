@@ -2,7 +2,7 @@ import { refText } from "./refs.ts";
 import type { SessionRef } from "./runtime/types.ts";
 import type { QueuedMessage } from "./store-types.ts";
 
-const FOOTER_MARK = "## Lane rules (added by dori";
+export const FOOTER_MARK = "## Lane rules (added by dori";
 const MAYBE_ARRIVED = "may already have reached the previous session; see dori inbox list";
 
 export type HandoffInput = {

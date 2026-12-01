@@ -8,27 +8,36 @@ import { runHook } from "./hooks.ts";
 import { refText } from "./refs.ts";
 import { placed } from "./place.ts";
 import { openRemote } from "./remote-lanes.ts";
+import { standingRules } from "./start-guard.ts";
 import { groupId } from "./runtime/group.ts";
 import { openSession, type SessionRef } from "./runtime/types.ts";
 import { KEY_RE, reservedKey, type Lane } from "./store-types.ts";
 
-export async function startLane(
-  d: Deps,
-  key: string,
-  briefFile: string,
-  opts: { cwd?: string; group?: string; machine?: string } = {},
-): Promise<Lane> {
+/** Refuses a key a new lane cannot take: malformed, a role name, or the key of a lane still open. */
+export function checkNewKey(d: Deps, key: string): void {
   if (!KEY_RE.test(key)) throw new Refusal(`lane key must match ${KEY_RE}`);
   const reserved = reservedKey(key);
   if (reserved) throw new Refusal(reserved);
   const existing = d.store.lane(key);
   if (existing && existing.status !== "done" && existing.status !== "lost")
     throw new Refusal(`lane ${key} is already open in ${refText(existing.sessionRef)}`);
-  if (opts.machine !== undefined) return startRemote(d, key, briefFile, opts.machine, opts.cwd);
+}
+
+export async function startLane(
+  d: Deps,
+  key: string,
+  briefFile: string,
+  opts: { cwd?: string; group?: string; machine?: string; snippets?: boolean } = {},
+): Promise<Lane> {
+  checkNewKey(d, key);
+  const given = readFileSync(briefFile, "utf8").trimEnd();
+  const rules = opts.snippets ? standingRules(d, given) : "";
+  const body = rules ? `${given}\n\n${rules}` : given;
+  if (opts.machine !== undefined) return startRemote(d, key, briefFile, body, opts.machine, opts.cwd);
   const cwd = resolve(opts.cwd ?? process.cwd());
   const briefPath = d.store.briefPath(key);
   const footer = prompt("lane-footer.md", { key, dori: d.doriCmd });
-  await Bun.write(briefPath, `${readFileSync(briefFile, "utf8").trimEnd()}\n\n${footer}`);
+  await Bun.write(briefPath, `${body}\n\n${footer}`);
 
   // The group is the caller's own when it runs in a session of the selected runtime (a lane opened from the lead's
   // workspace stays there); otherwise herdr gets a new "dori" workspace and hc this home's group label.
@@ -60,10 +69,11 @@ async function startRemote(
   d: Deps,
   key: string,
   briefFile: string,
+  body: string,
   machine: string,
   cwd: string | undefined,
 ): Promise<Lane> {
-  const ref = await openRemote(d, key, briefFile, machine, cwd);
+  const ref = await openRemote(d, key, body, machine, cwd);
   return recordStart(d, key, ref, d.store.briefPath(key), cwd ?? "~", briefFile, { machine, applied: 0 });
 }
 

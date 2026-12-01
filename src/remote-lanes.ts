@@ -1,6 +1,5 @@
 // Lanes on another PC (`dori start --machine`): opened, watched and closed through that PC's Ovis (src/runtime/ovis/),
 // reporting through a file on their own PC that the duty loop reads. See docs/remote-lanes.md.
-import { readFileSync } from "node:fs";
 import { shq } from "./delivery.ts";
 import { prompt, type Deps } from "./harness.ts";
 import { refText } from "./refs.ts";
@@ -45,13 +44,13 @@ export const ovisOf = (d: Deps): OvisRuntime => {
 export async function openRemote(
   d: Deps,
   key: string,
-  briefFile: string,
+  body: string,
   machine: string,
   cwd: string | undefined,
 ): Promise<SessionRef> {
   const rt = ovisOf(d);
   const footer = prompt("lane-footer-remote.md", { key, machine, reports: remoteReportPath(key) });
-  const brief = `${readFileSync(briefFile, "utf8").trimEnd()}\n\n${footer}`;
+  const brief = `${body}\n\n${footer}`;
   await Bun.write(d.store.briefPath(key), brief);
   const ref = await rt.create({
     name: key,
