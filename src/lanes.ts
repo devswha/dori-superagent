@@ -30,13 +30,13 @@ export async function startLane(
   opts: { cwd?: string; group?: string; machine?: string; snippets?: boolean } = {},
 ): Promise<Lane> {
   checkNewKey(d, key);
+  // Checked before anything is written or opened: a missing brief was a raw ENOENT, and a missing cwd went on to the runtime.
+  if (!existsSync(briefFile)) throw new Refusal(`no brief file ${briefFile}`);
   const given = readFileSync(briefFile, "utf8").trimEnd();
   const rules = opts.snippets ? standingRules(d, given) : "";
   const body = rules ? `${given}\n\n${rules}` : given;
   if (opts.machine !== undefined) return startRemote(d, key, briefFile, body, opts.machine, opts.cwd);
   const cwd = resolve(opts.cwd ?? process.cwd());
-  // Checked before anything is written or opened: a missing brief was a raw ENOENT, and a missing cwd went on to the runtime.
-  if (!existsSync(briefFile)) throw new Refusal(`no brief file ${briefFile}`);
   if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new Refusal(`no directory ${cwd}`);
   const briefPath = d.store.briefPath(key);
   const footer = prompt("lane-footer.md", { key, dori: d.doriCmd });

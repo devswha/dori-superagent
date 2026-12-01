@@ -44,7 +44,8 @@ async function start(d: ReturnType<typeof setup>["d"], argv: string[]): Promise<
     out.push(a.join(" "));
   };
   try {
-    return { out, code: await main(["start", ...argv, "--workspace", "w1", "--cwd", "/repo"], d) };
+    // start refuses a --cwd that is not a directory; the origin lookup is faked, so any real one will do.
+    return { out, code: await main(["start", ...argv, "--workspace", "w1", "--cwd", d.store.root], d) };
   } finally {
     console.log = log;
   }
