@@ -13,18 +13,23 @@ import { groupId } from "./runtime/group.ts";
 import { openSession, type SessionRef } from "./runtime/types.ts";
 import { KEY_RE, reservedKey, type Lane } from "./store-types.ts";
 
-export async function startLane(
-  d: Deps,
-  key: string,
-  briefFile: string,
-  opts: { cwd?: string; group?: string; machine?: string; snippets?: boolean } = {},
-): Promise<Lane> {
+/** Refuses a key a new lane cannot take: malformed, a role name, or the key of a lane still open. */
+export function checkNewKey(d: Deps, key: string): void {
   if (!KEY_RE.test(key)) throw new Refusal(`lane key must match ${KEY_RE}`);
   const reserved = reservedKey(key);
   if (reserved) throw new Refusal(reserved);
   const existing = d.store.lane(key);
   if (existing && existing.status !== "done" && existing.status !== "lost")
     throw new Refusal(`lane ${key} is already open in ${refText(existing.sessionRef)}`);
+}
+
+export async function startLane(
+  d: Deps,
+  key: string,
+  briefFile: string,
+  opts: { cwd?: string; group?: string; machine?: string; snippets?: boolean } = {},
+): Promise<Lane> {
+  checkNewKey(d, key);
   const given = readFileSync(briefFile, "utf8").trimEnd();
   const rules = opts.snippets ? standingRules(d, given) : "";
   const body = rules ? `${given}\n\n${rules}` : given;

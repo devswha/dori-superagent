@@ -3,13 +3,20 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main } from "../src/cli.ts";
 import { report, startLane } from "../src/lanes.ts";
+import { remoteSetup } from "./fake-ovis.ts";
 import { setup } from "./harness-setup.ts";
 
 const BUNDLE = "## PRs: bundle by area\n- Small changes to the same area go into ONE pull request.";
 const POOL = "- Heavy runs go to the VM pool.";
 
-function world(prs: { number: number; title: string; headRefName: string; files: string[] }[] = []) {
-  const s = setup();
+type Pr = { number: number; title: string; headRefName: string; files: string[] };
+const prsJson = (prs: Pr[], more = false): string => {
+  const page = <T>(nodes: T[], hasNextPage = false) => ({ nodes, pageInfo: { hasNextPage } });
+  const nodes = prs.map((p) => ({ ...p, files: page(p.files.map((path) => ({ path }))) }));
+  return JSON.stringify({ data: { repository: { pullRequests: page(nodes, more) } } });
+};
+
+function world(prs: Pr[] = [], s: ReturnType<typeof setup> = setup()) {
   const src = join(s.d.store.root, "briefs-src");
   mkdirSync(src);
   writeFileSync(join(src, "_pr-bundle-rule.md"), `${BUNDLE}\n`);
@@ -20,8 +27,7 @@ function world(prs: { number: number; title: string; headRefName: string; files:
     argv.join(" ").endsWith("remote get-url origin")
       ? { code: 0, stdout: "https://github.com/devswha/ovis.git\n" }
       : { code: 1, stdout: "" };
-  const nodes = prs.map((p) => ({ ...p, files: { nodes: p.files.map((path) => ({ path })) } }));
-  s.w.gh = () => ({ code: 0, stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes } } } }) });
+  s.w.gh = () => ({ code: 0, stdout: prsJson(prs) });
   const briefFile = (name: string, text: string): string => {
     const file = join(s.d.store.root, `${name}.md`);
     writeFileSync(file, text);
@@ -123,5 +129,52 @@ describe("dori start: overlap check", () => {
     const { out } = await start(d, ["offline", "--brief", brief, "--area", "src/x.ts"]);
     expect(out[0]).toBe("NOTE: open PRs not checked: gh exited 1");
     expect(out[1]).toBe("NO OVERLAP: checked src/x.ts against devswha/ovis");
+    w.gh = () => ({ code: 0, stdout: "<html>rate limited</html>" });
+    const garbled = await start(d, ["garbled", "--brief", brief, "--area", "src/x.ts"]);
+    expect(garbled.out[0]).toStartWith("NOTE: open PRs not checked: unreadable answer from gh:");
+    w.gh = () => ({ code: 0, stdout: prsJson([], true) });
+    const cut = await start(d, ["cut", "--brief", brief, "--area", "src/x.ts"]);
+    expect(cut.out[0]).toStartWith("NOTE: open PRs checked only in part");
+  });
+
+  test("a PR's lane is a whole branch segment or a link to this repo's PR, never a substring or another repo", async () => {
+    const pr = (number: number, headRefName: string) => ({ number, title: `t${number}`, headRefName, files: ["a.ts"] });
+    const { d, briefFile } = world([pr(1, "fix/build-ui"), pr(2, "feat/ui"), pr(3, "x")]);
+    await startLane(d, "ui", briefFile("ui", "Polish."), { group: "w1" });
+    await startLane(d, "linker", briefFile("linker", "Other repo."), { group: "w1" });
+    await report(d, "linker", "see https://github.com/someone/else/pull/3");
+    const { out } = await start(d, ["new", "--brief", briefFile("new", "x"), "--area", "a.ts", "--force"]);
+    expect(out.slice(0, 3)).toEqual([
+      "OVERLAP: #1 t1 (lane none)",
+      "OVERLAP: #2 t2 (lane ui)",
+      "OVERLAP: #3 t3 (lane none)",
+    ]);
+  });
+
+  test("a lane's added rules never count as its brief, and a taken key is refused before any lookup", async () => {
+    const { d, brief, briefFile, graphqlCalls } = world();
+    writeFileSync(join(d.store.root, "briefs-src", "_design.md"), "- Follow DESIGN.md.\n");
+    await start(d, ["copy", "--brief", briefFile("copy", "Polish copy."), "--area", "src/x.ts"]);
+    expect(readFileSync(d.store.briefPath("copy"), "utf8")).toContain("Follow DESIGN.md");
+    const { out } = await start(d, ["design", "--brief", brief, "--area", "DESIGN.md"]);
+    expect(out[0]).toBe("NO OVERLAP: checked DESIGN.md against devswha/ovis");
+    const before = graphqlCalls().length;
+    await expect(start(d, ["copy", "--brief", brief, "--area", "DESIGN.md"])).rejects.toThrow(
+      "lane copy is already open",
+    );
+    expect(graphqlCalls().length).toBe(before);
+  });
+
+  test("a --machine lane checks lanes only, never this PC's checkout, and gets the standing rules there too", async () => {
+    const { w, d, brief } = world([], remoteSetup());
+    const { out } = await start(d, ["far", "--brief", brief, "--machine", "pc", "--area", "src/x.ts"]);
+    expect(out.slice(0, 2)).toEqual([
+      "NOTE: open PRs not checked: a --machine lane's --cwd is a path on that PC",
+      "NO OVERLAP: checked src/x.ts",
+    ]);
+    expect(w.calls.filter((c) => c.cmd === "gh" || c.cmd === "git")).toEqual([]);
+    expect(readFileSync(d.store.briefPath("far"), "utf8")).toContain(
+      `## Standing rules (added by dori start)\n\n${POOL}`,
+    );
   });
 });
