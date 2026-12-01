@@ -4,7 +4,8 @@ export const USAGE = `dori - a proactive multi-session harness on herdr or hc + 
 
   dori up [--cwd DIR]                         open lead, duty, duty loop and hourly loop sessions
   dori role <lead|duty> [REF]                 register a session (w1:p3, herdr:w1:p3, hc:t7) as lead or duty (default: this one)
-  dori start <key> --brief FILE [--cwd DIR]   open a lane: new tab, omo session, brief + lane rules
+  dori start <key> --brief FILE [--cwd DIR]   open a lane: new tab, omo session, brief + standing rules + lane rules
+             [--area PATH|GLOB[,...]] [--force] [--no-snippets]   overlap check first; see below
   dori start <key> --brief FILE --machine M [--cwd DIR]   open it on another PC of machines.json, through its Ovis
   dori report <key> --text T [--status working|waiting]
   dori ready <key> --text T --evidence LINK [--evidence LINK ...]
@@ -31,6 +32,10 @@ export const USAGE = `dori - a proactive multi-session harness on herdr or hc + 
   dori status
 
 --text may be omitted to read the message from stdin.
+start appends every $DORI_HOME/briefs-src/_*.md snippet the brief lacks (by its first line) under "Standing rules";
+--no-snippets skips that. Before opening, it lists the open PRs of the --cwd checkout's GitHub repo and the working or
+waiting lanes that touch --area or a hot file (briefs-src/hot-files.txt) the brief names, prints OVERLAP lines and
+refuses unless --force. Without --area it prints a reminder that --area is recommended.
 send, report and ready exit 3 and print HELD <target> when the delivery may or may not have reached the pane:
 it is held and never resent, so do not send it again: check the pane, then dori inbox ack or dori inbox resend it.
 QUEUED (exit 0) means it waits in the pane's inbox.`;
@@ -39,7 +44,16 @@ export type Args = { pos: string[]; flags: Map<string, string[]> };
 
 // Flags that never take a value. Every other flag takes the next argument verbatim, even one starting with "--", so a
 // relayed value such as `--from "$SENDER"` or `--text "$MSG"` can never turn into a flag like --to-shell (#66).
-const BOOLEAN_FLAGS: ReadonlySet<string> = new Set(["once", "force", "dry-run", "to-shell", "all", "resume", "help"]);
+const BOOLEAN_FLAGS: ReadonlySet<string> = new Set([
+  "once",
+  "force",
+  "dry-run",
+  "to-shell",
+  "all",
+  "resume",
+  "help",
+  "no-snippets",
+]);
 
 export function parse(argv: readonly string[]): Args {
   const pos: string[] = [];

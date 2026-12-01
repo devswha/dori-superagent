@@ -119,3 +119,27 @@ ignores `sessionRef`, `config.json` and `.lock` files. Before you roll back, run
 any `held` or `typed` entries: the old binary doesn't know the `attempt` field and would deliver them again. Ack or
 remove them first. `config.json` can stay. The branch and worktree can be deleted later with
 `git -C ~/workspace/dori-superagent worktree remove ~/.herdr/worktrees/dori-updated && git -C ~/workspace/dori-superagent branch -D local/updated-2026-11-09`.
+
+## dori start: standing rules and the overlap check (2026-12-02, for the lead)
+
+```
+dori start <key> --brief FILE --cwd ~/workspace/ovis --area 'src/lib/settings.ts,src/lib/i18n/*' [--force] [--no-snippets]
+```
+
+- Every `$DORI_HOME/briefs-src/_*.md` (today `_heavy-pool.md`, `_pr-bundle-rule.md`) is appended to the lane's copied
+  brief under `## Standing rules (added by dori start)`, unless the brief already has that snippet's first line. No
+  need to paste them by hand any more; `--no-snippets` leaves them out. A new `_name.md` there applies to every later
+  start. Lanes the hourly loop starts are unchanged.
+- Before it opens anything, start takes the paths in `--area` (comma-separated; a plain path also covers everything
+  under it, `*` globs work) plus every line of `briefs-src/hot-files.txt` the brief names, and lists
+  (a) the open PRs of the `--cwd` checkout's GitHub repo (one GraphQL call) whose files match, and
+  (b) the working or waiting lanes whose brief names one of those paths.
+  Each hit prints `OVERLAP: #<n> <title> (lane <key>)` (`lane none` when no open lane owns the PR: the lane key is in
+  the PR branch, or the lane linked `.../pull/<n>` in a report) or `OVERLAP: lane <key> (brief names <paths>)`, and
+  start refuses (exit 2) with `REFUSED: ...`. Route the work to that lane; pass `--force` only when it really is
+  separate work.
+- Without `--area` it prints `NOTE: --area ... is recommended`, and still checks the hot files the brief names.
+- When GitHub can't be reached (or `--cwd` has no GitHub origin) it prints `NOTE: open PRs not checked: <why>` and
+  goes on with the lane check.
+- "Names a path" is plain text matching, so a brief that only mentions a hot file ("follow DESIGN.md") counts too:
+  that is what `--force` is for.

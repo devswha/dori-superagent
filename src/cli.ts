@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { runBacklog, runDuty, runLoop } from "./cli-loops.ts";
 import { status, up } from "./cli-up.ts";
@@ -11,6 +12,7 @@ import { send, type SendResult } from "./inbox.ts";
 import { inboxList, releaseHeld, sendToShell } from "./inbox-held.ts";
 import { Refusal } from "./refusal.ts";
 import { runMigrate } from "./migrate.ts";
+import { guardStart } from "./start-guard.ts";
 import { placeRunning } from "./place.ts";
 import { refText } from "./refs.ts";
 import { ConfigError as RuntimeConfigError, RuntimeChoiceError } from "./runtime/select.ts";
@@ -75,10 +77,20 @@ export async function main(argv: readonly string[], d: Deps = defaultDeps()): Pr
       const cwd = one(a, "cwd");
       const workspace = one(a, "workspace");
       const machine = one(a, "machine");
-      const lane = await startLane(d, need(x, "lane key"), need(one(a, "brief"), "--brief"), {
+      const key = need(x, "lane key");
+      const brief = need(one(a, "brief"), "--brief");
+      const area = one(a, "area");
+      const guard = await guardStart(d, readFileSync(brief, "utf8"), {
+        ...(area !== undefined ? { area } : {}),
+        cwd: resolve(cwd ?? process.cwd()),
+        force: one(a, "force") === "true",
+      });
+      for (const line of guard) console.log(line);
+      const lane = await startLane(d, key, brief, {
         ...(cwd !== undefined ? { cwd } : {}),
         ...(workspace !== undefined ? { group: workspace } : {}),
         ...(machine !== undefined ? { machine } : {}),
+        snippets: one(a, "no-snippets") !== "true",
       });
       console.log(`STARTED ${lane.key} pane=${refText(lane.sessionRef)} brief=${lane.brief}`);
       return 0;
